@@ -1,6 +1,8 @@
 import { LogIn, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
+import type { SavedReviewRecord } from '../types/smk2.ts';
 import { EsdmLockup, SksEmblem } from './BrandLogos.tsx';
+import { QuotaPopover } from './QuotaPopover.tsx';
 
 export type AppView = 'review' | 'summary' | 'history';
 
@@ -9,6 +11,11 @@ interface TopBarProps {
   onChangeView: (view: AppView) => void;
   onToggleMobileSidebar: () => void;
   showSidebarToggle: boolean;
+  reviews: SavedReviewRecord[];
+  dailyLimit: number;
+  quotaExhaustedAt: number | null;
+  onChangeDailyLimit: (nextLimit: number) => void;
+  onClearExhaustedFlag: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
@@ -22,6 +29,11 @@ export function TopBar({
   onChangeView,
   onToggleMobileSidebar,
   showSidebarToggle,
+  reviews,
+  dailyLimit,
+  quotaExhaustedAt,
+  onChangeDailyLimit,
+  onClearExhaustedFlag,
 }: TopBarProps) {
   const { user, isSigningIn, signInWithGoogle, signOutUser } = useAuth();
 
@@ -81,8 +93,15 @@ export function TopBar({
       {/* Zone 3: Single primary action */}
       <div className="flex items-center gap-2 shrink-0">
         {user ? (
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden sm:inline text-xs text-slate-600 max-w-[150px] truncate">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <QuotaPopover
+              reviews={reviews}
+              dailyLimit={dailyLimit}
+              quotaExhaustedAt={quotaExhaustedAt}
+              onChangeDailyLimit={onChangeDailyLimit}
+              onClearExhaustedFlag={onClearExhaustedFlag}
+            />
+            <span className="hidden lg:inline text-xs text-slate-600 max-w-[150px] truncate">
               {user.displayName || user.email}
             </span>
             <button

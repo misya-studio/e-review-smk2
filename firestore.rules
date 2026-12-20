@@ -12,7 +12,9 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'smk2.slk@gmail.com';
     }
 
     function isOwner(userId) {

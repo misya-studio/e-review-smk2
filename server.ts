@@ -6,10 +6,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import { getApp, getApps, initializeApp as initAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { z } from 'zod';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const ALLOWED_EMAIL = 'smk2.slk@gmail.com';
+const firebaseConfigRaw = fs.readFileSync(
+  path.resolve(__dirname, 'firebase-applet-config.json'),
+  'utf-8'
+);
+const firebaseProjectId = String(
+  (JSON.parse(firebaseConfigRaw) as { projectId?: string }).projectId ?? ''
+).trim();
+if (!firebaseProjectId) {
+  throw new Error('Missing projectId in firebase-applet-config.json');
+}
+const adminApp = getApps().length ? getApp() : initAdminApp({ projectId: firebaseProjectId });
+const adminAuth = getAdminAuth(adminApp);
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -199,6 +215,38 @@ app.get('/api/health', (_req: Request, res: Response) => {
 });
 
 app.post('/api/review', async (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization ?? '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({
+      error: 'Akses ditolak. Silakan masuk dengan akun Google yang diizinkan terlebih dahulu.',
+    });
+    return;
+  }
+
+  const idToken = authHeader.slice('Bearer '.length).trim();
+  if (!idToken) {
+    res.status(401).json({
+      error: 'Token sesi tidak ditemukan. Silakan masuk ulang dengan akun Google Anda.',
+    });
+    return;
+  }
+
+  try {
+    const decoded = await adminAuth.verifyIdToken(idToken);
+    const tokenEmail = typeof decoded.email === 'string' ? decoded.email.toLowerCase() : '';
+    if (!decoded.email_verified || tokenEmail !== ALLOWED_EMAIL) {
+      res.status(403).json({
+        error: `Akses ditolak. Hanya akun ${ALLOWED_EMAIL} yang dapat menggunakan aplikasi ini.`,
+      });
+      return;
+    }
+  } catch {
+    res.status(401).json({
+      error: 'Sesi masuk tidak valid atau telah berakhir. Silakan masuk ulang.',
+    });
+    return;
+  }
+
   if (!process.env.GEMINI_API_KEY) {
     res.status(500).json({
       error: 'GEMINI_API_KEY belum terkonfigurasi di server. Periksa panel Settings > Secrets.',

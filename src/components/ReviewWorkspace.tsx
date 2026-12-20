@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext.tsx';
 import {
   calculateElementScoreFromWeight,
   DEFAULT_SMK2_RUBRIC,
@@ -61,6 +62,7 @@ interface ReviewWorkspaceProps {
     }
   ) => Promise<void>;
   onSignInPrompt: () => void;
+  onQuotaExceeded?: () => void;
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -104,7 +106,9 @@ export function ReviewWorkspace({
   onSaveCriteria,
   onReviewCompleted,
   onSignInPrompt,
+  onQuotaExceeded,
 }: ReviewWorkspaceProps) {
+  const { getIdToken } = useAuth();
   const [titleDraft, setTitleDraft] = useState(selectedElement.title);
   const [criteriaDraft, setCriteriaDraft] = useState(selectedElement.criteria);
   const [rubricDraft, setRubricDraft] = useState<ScoringRubricRow[]>(
@@ -336,9 +340,13 @@ export function ReviewWorkspace({
     }, 250);
 
     try {
+      const idToken = await getIdToken();
       const response = await fetch('/api/review', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           elementCode: selectedElement.code,
           elementTitle: titleDraft.trim() || selectedElement.title,
@@ -358,6 +366,9 @@ export function ReviewWorkspace({
 
       const payload = await response.json();
       if (!response.ok) {
+        if (response.status === 429) {
+          onQuotaExceeded?.();
+        }
         throw new Error(payload?.error || 'Terjadi kendala saat menganalisis laporan.');
       }
 
