@@ -1,0 +1,6 @@
+{
+  "name": "E-Review SMK2 IPP Kalteng-1",
+  "description": "Aplikasi review laporan Sistem Manajemen Keselamatan Ketenagalistrikan (SMK2) untuk 97 elemen (A–E) PT. SKS Listrik Kalimantan IPP3 Kalteng-1 2x100MW dengan analisis kesesuaian kriteria, format, kejelasan baca, estimasi skor, dan saran perbaikan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

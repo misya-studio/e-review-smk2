@@ -1,0 +1,269 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidElementId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 16 && id.matches('^[A-E]-[0-9]{1,2}(-[a-z0-9]{1,3})?$');
+    }
+
+    function isValidElementCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 16 && code.matches('^[A-E]\\.[0-9]{1,2}(\\.[a-z0-9]{1,3})?$');
+    }
+
+    function isValidGroupId(id) {
+      return id is string && id.size() == 1 && id.matches('^[A-E]$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidListBounded(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    function isValidRubricList(val) {
+      return val is list
+        && val.size() <= 20
+        && (val.size() == 0 || (val[0] is map && val[0].keys().hasAll(['weight', 'description']) && val[0].keys().hasOnly(['weight', 'description'])));
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 120)
+        && isValidString(data.email, 3, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidElementConfig(data, userId, elementId) {
+      let hasCoreKeys = data.keys().hasAll([
+        'ownerId', 'elementId', 'code', 'group', 'orderIndex',
+        'title', 'criteria', 'maxScore', 'updatedAt'
+      ]);
+      let hasOnlyAllowedKeys = data.keys().hasOnly([
+        'ownerId', 'elementId', 'code', 'group', 'orderIndex',
+        'title', 'criteria', 'scoringRubric', 'maxScore', 'updatedAt',
+        'lastScore', 'lastPercentage', 'lastStatus', 'lastReviewedAt'
+      ]);
+      let validRubric = !('scoringRubric' in data) || isValidRubricList(data.scoringRubric);
+      let validLastScore = !('lastScore' in data) || isValidNumber(data.lastScore, 0, 1000);
+      let validLastPercentage = !('lastPercentage' in data) || isValidNumber(data.lastPercentage, 0, 100);
+      let validLastStatus = !('lastStatus' in data) || isValidString(data.lastStatus, 1, 60);
+      let validLastReviewedAt = !('lastReviewedAt' in data) || data.lastReviewedAt is timestamp;
+      return hasCoreKeys
+        && hasOnlyAllowedKeys
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.elementId is string && data.elementId == elementId && isValidElementId(data.elementId)
+        && isValidElementCode(data.code)
+        && data.group is string && isValidGroupId(data.group)
+        && data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 97
+        && isValidString(data.title, 1, 180)
+        && isValidString(data.criteria, 0, 5000)
+        && validRubric
+        && isValidNumber(data.maxScore, 0.01, 1000)
+        && data.updatedAt is timestamp
+        && validLastScore
+        && validLastPercentage
+        && validLastStatus
+        && validLastReviewedAt;
+    }
+
+    function isValidGroupMeta(data, userId, groupId) {
+      return data.keys().hasAll(['ownerId', 'groupId', 'label', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'groupId', 'label', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.groupId is string && data.groupId == groupId && isValidGroupId(data.groupId)
+        && isValidString(data.label, 1, 120)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQualityAspect(aspect) {
+      return aspect is map
+        && aspect.keys().hasAll(['rating', 'note'])
+        && aspect.keys().hasOnly(['rating', 'note'])
+        && aspect.rating is string
+        && aspect.rating in ['Baik', 'Cukup', 'Perlu Ditingkatkan']
+        && isValidString(aspect.note, 0, 600);
+    }
+
+    function isValidQualityAspectsMap(aspects) {
+      return aspects is map
+        && aspects.keys().hasAll(['formatting', 'readability', 'completeness', 'evidenceStrength'])
+        && aspects.keys().hasOnly(['formatting', 'readability', 'completeness', 'evidenceStrength'])
+        && isValidQualityAspect(aspects.formatting)
+        && isValidQualityAspect(aspects.readability)
+        && isValidQualityAspect(aspects.completeness)
+        && isValidQualityAspect(aspects.evidenceStrength);
+    }
+
+    function isValidReviewRecord(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'elementId', 'elementCode', 'elementGroup', 'elementTitle',
+        'criteriaSnapshot', 'maxScore', 'estimatedScore', 'percentage',
+        'complianceLabel', 'executiveSummary', 'criteriaBreakdown',
+        'qualityAspects', 'strengths', 'improvements', 'recommendedRevision',
+        'reportSourceType', 'attachmentName', 'reportExcerpt', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'elementId', 'elementCode', 'elementGroup', 'elementTitle',
+        'criteriaSnapshot', 'maxScore', 'estimatedScore', 'scaleWeight', 'scaleMax',
+        'percentage', 'complianceLabel', 'auditTrack', 'tierCapped',
+        'criticalDeficiencies', 'subrotoAssessment', 'executiveSummary',
+        'criteriaBreakdown', 'qualityAspects', 'strengths', 'improvements',
+        'recommendedRevision', 'reportSourceType', 'attachmentName',
+        'reportExcerpt', 'createdAt'
+      ])
+      && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+      && isValidElementId(data.elementId)
+      && isValidElementCode(data.elementCode)
+      && data.elementGroup is string && isValidGroupId(data.elementGroup)
+      && isValidString(data.elementTitle, 1, 180)
+      && isValidString(data.criteriaSnapshot, 0, 5000)
+      && isValidNumber(data.maxScore, 0.01, 1000)
+      && isValidNumber(data.estimatedScore, 0, data.maxScore)
+      && (!('scaleWeight' in data) || isValidNumber(data.scaleWeight, 0, 1000))
+      && (!('scaleMax' in data) || isValidNumber(data.scaleMax, 0.01, 1000))
+      && isValidNumber(data.percentage, 0, 100)
+      && isValidString(data.complianceLabel, 1, 60)
+      && (!('auditTrack' in data) || (data.auditTrack is string && data.auditTrack in ['smk2', 'subroto', 'dual']))
+      && (!('tierCapped' in data) || data.tierCapped is bool)
+      && (!('criticalDeficiencies' in data) || (isValidListBounded(data.criticalDeficiencies, 15) && (data.criticalDeficiencies.size() == 0 || data.criticalDeficiencies[0] is map)))
+      && (!('subrotoAssessment' in data) || (data.subrotoAssessment is map && data.subrotoAssessment.keys().hasAll(['readinessTier', 'scorePercentage', 'summary', 'dimensions']) && data.subrotoAssessment.keys().hasOnly(['readinessTier', 'scorePercentage', 'summary', 'dimensions']) && isValidNumber(data.subrotoAssessment.scorePercentage, 0, 100) && isValidString(data.subrotoAssessment.summary, 0, 1500) && isValidListBounded(data.subrotoAssessment.dimensions, 12)))
+      && isValidString(data.executiveSummary, 1, 2000)
+      && isValidListBounded(data.criteriaBreakdown, 30)
+      && (data.criteriaBreakdown.size() == 0 || data.criteriaBreakdown[0] is map)
+      && isValidQualityAspectsMap(data.qualityAspects)
+      && isValidListBounded(data.strengths, 20)
+      && (data.strengths.size() == 0 || data.strengths[0] is string)
+      && isValidListBounded(data.improvements, 20)
+      && (data.improvements.size() == 0 || data.improvements[0] is map)
+      && isValidString(data.recommendedRevision, 0, 3000)
+      && data.reportSourceType is string && data.reportSourceType in ['text', 'file', 'both']
+      && isValidString(data.attachmentName, 0, 240)
+      && isValidString(data.reportExcerpt, 0, 12000)
+      && data.createdAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      match /elements/{elementId} {
+        allow get: if isValidId(userId) && isValidElementId(elementId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidElementId(elementId)
+          && isValidElementConfig(incoming(), userId, elementId)
+          && incoming().updatedAt == request.time
+          && (!('lastReviewedAt' in incoming()) || incoming().lastReviewedAt == request.time);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidElementId(elementId)
+          && isValidElementConfig(incoming(), userId, elementId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().elementId == existing().elementId
+          && incoming().group == existing().group
+          && incoming().orderIndex == existing().orderIndex
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'criteria', 'scoringRubric', 'maxScore', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'criteria', 'scoringRubric', 'maxScore', 'updatedAt'])
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['lastScore', 'lastPercentage', 'lastStatus', 'lastReviewedAt', 'updatedAt'])
+              && incoming().lastReviewedAt == request.time
+            )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'criteria', 'scoringRubric', 'maxScore', 'lastScore', 'lastPercentage', 'lastStatus', 'lastReviewedAt', 'updatedAt'])
+              && incoming().lastReviewedAt == request.time
+            )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'criteria', 'scoringRubric', 'maxScore', 'lastScore', 'lastPercentage', 'lastStatus', 'lastReviewedAt', 'updatedAt'])
+              && incoming().lastReviewedAt == request.time
+            )
+          );
+        allow delete: if isValidId(userId) && isValidElementId(elementId) && isOwner(userId);
+      }
+
+      match /groups/{groupId} {
+        allow get: if isValidId(userId) && isValidGroupId(groupId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidGroupId(groupId)
+          && isValidGroupMeta(incoming(), userId, groupId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidGroupId(groupId)
+          && isValidGroupMeta(incoming(), userId, groupId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().groupId == existing().groupId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidGroupId(groupId) && isOwner(userId);
+      }
+
+      match /reviews/{reviewId} {
+        allow get: if isValidId(userId) && isValidId(reviewId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(reviewId)
+          && isValidReviewRecord(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(reviewId) && isOwner(userId);
+      }
+    }
+  }
+}

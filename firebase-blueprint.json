@@ -1,0 +1,287 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil privat pengguna terautentikasi untuk menyimpan informasi akun.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pengguna Firebase Auth."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Nama tampilan pengguna."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Alamat email terverifikasi (PII privat, hanya dapat dibaca pemilik)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan profil (server timestamp)."
+        }
+      },
+      "required": ["uid", "displayName", "email", "updatedAt"]
+    },
+    "Smk2ElementConfig": {
+      "title": "Smk2ElementConfig",
+      "description": "Konfigurasi kriteria, rubrik bobot & deskripsi penilaian, dan skor maksimal untuk salah satu dari 97 elemen SMK2 (A.1.a hingga E.6.a).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik konfigurasi elemen."
+        },
+        "elementId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-E]-[0-9]{1,2}(-[a-z0-9]{1,3})?$",
+          "description": "ID unik elemen seperti A-1-a hingga E-6-a."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-E]\\.[0-9]{1,2}(\\.[a-z0-9]{1,3})?$",
+          "description": "Kode tampilan elemen seperti A.1.a hingga E.6.a."
+        },
+        "group": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"],
+          "description": "Kelompok elemen SMK2 (A sampai E)."
+        },
+        "orderIndex": {
+          "type": "integer",
+          "description": "Nomor urut 1 sampai 97."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Judul atau nama elemen SMK2 yang dapat disesuaikan."
+        },
+        "criteria": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Uraian kriteria penilaian untuk elemen terkait."
+        },
+        "scoringRubric": {
+          "type": "array",
+          "description": "Daftar baris bobot dan deskripsi penilaian (maks. 20 baris)."
+        },
+        "maxScore": {
+          "type": "number",
+          "description": "Skor maksimal elemen (> 0 dan <= 1000)."
+        },
+        "lastScore": {
+          "type": "number",
+          "description": "Estimasi skor terakhir hasil analisis."
+        },
+        "lastPercentage": {
+          "type": "number",
+          "description": "Persentase skor terakhir (0–100)."
+        },
+        "lastStatus": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Label kesesuaian terakhir."
+        },
+        "lastReviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu terakhir elemen direview."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu terakhir konfigurasi diperbarui (server timestamp)."
+        }
+      },
+      "required": ["ownerId", "elementId", "code", "group", "orderIndex", "title", "criteria", "maxScore", "updatedAt"]
+    },
+    "Smk2GroupMeta": {
+      "title": "Smk2GroupMeta",
+      "description": "Nama kustom kelompok elemen A sampai E milik pengguna.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "groupId", "label", "updatedAt"]
+    },
+    "Smk2ReviewRecord": {
+      "title": "Smk2ReviewRecord",
+      "description": "Riwayat hasil review laporan SMK2 oleh AI untuk suatu elemen.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "elementId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-E]-[0-9]{1,2}(-[a-z0-9]{1,3})?$"
+        },
+        "elementCode": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-E]\\.[0-9]{1,2}(\\.[a-z0-9]{1,3})?$"
+        },
+        "elementGroup": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "elementTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "criteriaSnapshot": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "maxScore": {
+          "type": "number"
+        },
+        "estimatedScore": {
+          "type": "number"
+        },
+        "scaleWeight": {
+          "type": "number",
+          "description": "Nilai bobot skala rubrik yang dicapai (opsional)."
+        },
+        "scaleMax": {
+          "type": "number",
+          "description": "Nilai maksimum skala rubrik (opsional, default 10)."
+        },
+        "percentage": {
+          "type": "number"
+        },
+        "complianceLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "auditTrack": {
+          "type": "string",
+          "enum": ["smk2", "subroto", "dual"],
+          "description": "Jalur evaluasi audit: SMK2, Subroto Award, atau Dual-Track."
+        },
+        "tierCapped": {
+          "type": "boolean",
+          "description": "Menandakan predikat akhir dibatasi karena adanya CRITICAL_DEFICIENCY / red flag."
+        },
+        "criticalDeficiencies": {
+          "type": "array",
+          "description": "Daftar temuan CRITICAL_DEFICIENCY atau STATUTORY_RED_FLAG (maks. 15)."
+        },
+        "subrotoAssessment": {
+          "type": "object",
+          "description": "Evaluasi terpisah untuk jalur Subroto Award (opsional)."
+        },
+        "executiveSummary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "criteriaBreakdown": {
+          "type": "array",
+          "description": "Maksimal 30 butir rincian kriteria."
+        },
+        "qualityAspects": {
+          "type": "object",
+          "description": "Ringkasan penilaian format, kejelasan baca, kelengkapan isi, dan kekuatan bukti."
+        },
+        "strengths": {
+          "type": "array",
+          "description": "Maksimal 20 poin kekuatan."
+        },
+        "improvements": {
+          "type": "array",
+          "description": "Maksimal 20 poin saran perbaikan beserta artefak, PIC, dan kriteria keberterimaan."
+        },
+        "recommendedRevision": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "reportSourceType": {
+          "type": "string",
+          "enum": ["text", "file", "both"]
+        },
+        "attachmentName": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "reportExcerpt": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "elementId",
+        "elementCode",
+        "elementGroup",
+        "elementTitle",
+        "criteriaSnapshot",
+        "maxScore",
+        "estimatedScore",
+        "percentage",
+        "complianceLabel",
+        "executiveSummary",
+        "criteriaBreakdown",
+        "qualityAspects",
+        "strengths",
+        "improvements",
+        "recommendedRevision",
+        "reportSourceType",
+        "attachmentName",
+        "reportExcerpt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Dokumen profil privat pengguna (PII hanya dapat diakses oleh pemilik UID)."
+    },
+    "/users/{userId}/elements/{elementId}": {
+      "schema": { "$ref": "#/entities/Smk2ElementConfig" },
+      "description": "Konfigurasi kriteria, rubrik bobot & deskripsi, skor maksimal, dan ringkasan skor terakhir untuk 97 elemen SMK2."
+    },
+    "/users/{userId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Smk2GroupMeta" },
+      "description": "Label nama kelompok A hingga E yang dapat disesuaikan pengguna."
+    },
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Smk2ReviewRecord" },
+      "description": "Riwayat hasil review laporan SMK2 (tanpa menyimpan blob base64 file)."
+    }
+  }
+}
